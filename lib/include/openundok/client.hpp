@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <string>
+#include <thread>
 #include <utility>
 
 #include "transport.hpp"
@@ -14,35 +15,6 @@ struct Lang { uint32_t slot; std::string label; };
 struct NowPlaying {
   std::string name, artist, album, text;
   std::chrono::milliseconds duration, position;
-};
-
-class NavSession {
-  public:
-    static Result<NavSession> open(Transport& transport) {
-      return transport.set<NETREMOTE_NAV_STATE>(1)
-        .transform([&] { return NavSession(transport); })
-        .transform_error([](const std::string& err) { return std::format("Impossible to lock a nav session: {}", err); });
-    }
-
-    NavSession(NavSession&& other) noexcept
-      : transport_(std::exchange(other.transport_, nullptr))
-    {}
-    NavSession(const NavSession&) = delete;
-    NavSession& operator=(const NavSession&) = delete;
-    NavSession& operator=(NavSession&&) = delete;
-
-    ~NavSession() {
-      if (transport_) {
-        (void)transport_->set<NETREMOTE_NAV_STATE>(0);
-      }
-    }
-
-  private:
-    explicit NavSession(Transport& transport)
-      :transport_(&transport)
-    {}
-
-    Transport* transport_;
 };
 
 class Client {

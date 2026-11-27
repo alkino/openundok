@@ -3,6 +3,47 @@
 #include <concepts>
 
 namespace {
+  class NavSession {
+    public:
+      static Result<NavSession> open(Transport& transport) {
+        using namespace std::chrono_literals;
+
+        if (auto r = transport.set<NETREMOTE_NAV_STATE>(1); !r) {
+          return std::unexpected(std::format("Impossible to lock a nav session: {}", r.error()));
+        }
+        NavSession session(transport);
+
+        const auto deadline = std::chrono::steady_clock::now() + 10s;
+        while (std::chrono::steady_clock::now() < deadline) {
+          auto status = transport.get<NETREMOTE_NAV_STATUS>();
+          if (!status) return std::unexpected(std::move(status.error()));
+          if (*status == 4) return session;
+          std::this_thread::sleep_for(500ms);
+        }
+        return std::unexpected("nav session not ready after 10s (nav.status != 4)");
+      }
+
+      NavSession(NavSession&& other) noexcept
+        : transport_(std::exchange(other.transport_, nullptr))
+      {}
+      NavSession(const NavSession&) = delete;
+      NavSession& operator=(const NavSession&) = delete;
+      NavSession& operator=(NavSession&&) = delete;
+
+      ~NavSession() {
+        if (transport_) {
+          (void)transport_->set<NETREMOTE_NAV_STATE>(0);
+        }
+      }
+
+    private:
+      explicit NavSession(Transport& transport)
+        :transport_(&transport)
+      {}
+
+      Transport* transport_;
+  };
+
   template <typename T> struct choice;
 
   template <typename T> struct choice;

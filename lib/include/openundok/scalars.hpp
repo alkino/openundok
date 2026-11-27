@@ -16,6 +16,7 @@ struct ScalarNode {
 enum ScalarId {
   NETREMOTE_NAV_ACTION_SELECTPRESET,
   NETREMOTE_NAV_STATE,
+  NETREMOTE_NAV_STATUS,
   NETREMOTE_PLAY_INFO_ALBUM,
   NETREMOTE_PLAY_INFO_ARTIST,
   NETREMOTE_PLAY_INFO_DURATION,
@@ -38,6 +39,7 @@ constexpr auto scalar_nodes =
   std::to_array<ScalarNode> ({
     {"netRemote.nav.action.selectPreset", NodeType::U8},
     {"netRemote.nav.state", NodeType::U8},
+    {"netRemote.nav.status", NodeType::U8},
     {"netRemote.play.info.album", NodeType::C8_ARRAY},
     {"netRemote.play.info.artist", NodeType::C8_ARRAY},
     {"netRemote.play.info.duration", NodeType::U32},

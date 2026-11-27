@@ -156,7 +156,7 @@ int main(int argc, char** argv) {
 
       std::println("Playing {} by {}", r->name, r->artist);
       std::println("From the album {}", r->album);
-      if (d > std::chrono::hours{1}) std::println("Duration is {:%T} / {:%T}", p, d);
+      if (d >= std::chrono::hours{1}) std::println("Duration is {:%T} / {:%T}", p, d);
       else std::println("Time {:%M:%S} / {:%M:%S}", p, d);
       std::println("{}", r->text);
     }
