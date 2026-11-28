@@ -1,16 +1,24 @@
 #pragma once
 
-#include <expected>
 #include <memory>
+#include <optional>
+#include <span>
 #include <string>
-#include <vector>
 
 #include "node.hpp"
 
+/* This class translate the verb of the FSAPI protocol to HTTP.
+ * Each function return the XML of the answer or a string containing
+ * the error.
+ */
 class HTTP {
   public:
     HTTP(const std::string& ip);
     ~HTTP();
+
+    Result<std::string> create_session();
+    Result<std::string> get_notifies(const SessionId& sid);
+    Result<std::string> delete_session();
 
     Result<std::string> get(ScalarId nodeId);
     Result<std::string> set(ScalarId nodeId, const std::string& value);

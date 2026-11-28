@@ -14,6 +14,9 @@ class Parser {
 
     static Result<Parser> load(const std::string& body);
 
+    Result<SessionId> parse_session();
+    Result<std::vector<Notification>> parse_notifies();
+
     Result<void> parse_set();
     Result<Scalar> parse_get(NodeType type);
     Result<std::vector<Result<Scalar>>> parse_multiple(std::span<const ScalarId> ids);

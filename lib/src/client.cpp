@@ -1,6 +1,8 @@
+#include <concepts>
+
 #include "client.hpp"
 
-#include <concepts>
+#include "utils.hpp"
 
 namespace {
   class NavSession {
@@ -9,7 +11,7 @@ namespace {
         using namespace std::chrono_literals;
 
         if (auto r = transport.set<NETREMOTE_NAV_STATE>(1); !r) {
-          return std::unexpected(std::format("Impossible to lock a nav session: {}", r.error()));
+          return fail("Impossible to lock a nav session: {}", r.error());
         }
         NavSession session(transport);
 
@@ -20,7 +22,7 @@ namespace {
           if (*status == 4) return session;
           std::this_thread::sleep_for(500ms);
         }
-        return std::unexpected("nav session not ready after 10s (nav.status != 4)");
+        return fail("nav session not ready after 10s (nav.status != 4)");
       }
 
       NavSession(NavSession&& other) noexcept
@@ -246,6 +248,10 @@ Result<NowPlaying> Client::now_playing() {
         .position = std::chrono::milliseconds(position.value_or(0)),
       };
     });
+}
+
+std::generator<Result<Notification>> Client::notifications() {
+  return transport.notifications();
 }
 
 // vim: set ts=2 sw=2 sts=2 et:

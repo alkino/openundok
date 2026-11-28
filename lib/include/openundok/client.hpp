@@ -52,6 +52,8 @@ class Client {
 
     Result<NowPlaying> now_playing();
 
+    std::generator<Result<Notification>> notifications();
+
   private:
     Transport transport;
 

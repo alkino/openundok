@@ -26,4 +26,6 @@ struct fixed_string {
   constexpr std::string_view view() const { return {data, N - 1}; }
 };
 
+struct Notification { std::string node, value; };
+
 // vim: set ts=2 sw=2 sts=2 et:

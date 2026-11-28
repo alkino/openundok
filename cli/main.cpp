@@ -76,6 +76,16 @@ int main(int argc, char** argv) {
 
   auto* now_playing = app.add_subcommand("now_playing", "Showing the current information");
 
+  app.add_subcommand("watch", "Print device notifications live")->callback([&action] {
+      action = [](Client& c) {
+      for (auto&& r: c.notifications()) {
+        if (!r) return report(r);
+        std::println("{} = {}", r->node, r->value);
+      }
+      return 0;
+    };
+  });
+
   CLI11_PARSE(app, argc, argv);
 
   Client client(host);

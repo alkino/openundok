@@ -2,6 +2,8 @@
 
 #include "http.hpp"
 
+#include "utils.hpp"
+
 struct HTTP::Impl {
   httplib::Client cli;
   const std::string pin{"1234"};
@@ -10,21 +12,23 @@ struct HTTP::Impl {
     : cli(host)
   {}
 
-  Result<std::string> get(std::string action, const std::vector<std::pair<std::string, std::string>>& values = {}) {
-  httplib::Params final_params({{"pin", pin}});
-  for (const auto& [k, v]: values) {
-    final_params.emplace(k, v);
+  Result<httplib::Response> send(const std::string& action, const std::vector<std::pair<std::string, std::string>>& values = {}) {
+    httplib::Params final_params({{"pin", pin}});
+    for (const auto& [k, v]: values) { final_params.emplace(k, v); }
+
+    if (auto res = cli.Get(action, final_params)) return *res;
+    else return fail("connection error: {}", httplib::to_string(res.error()));
   }
 
-  if (auto res = cli.Get(action, final_params)) {
-    if (res->status != 200) {
-      return std::unexpected("Bad status");
-    }
-    return res->body;
+  Result<std::string> get(const std::string& action, const std::vector<std::pair<std::string, std::string>>& values = {}) {
+    return send(action, values)
+      .and_then([](httplib::Response&& res) -> Result<std::string> {
+        if (res.status != 200) {
+          return fail("bad status ({}): {}", res.status, httplib::status_message(res.status));
+        }
+        return std::move(res.body);
+      });
   }
-  return std::unexpected("Unexpected");
-  }
-
 };
 
 HTTP::HTTP(const std::string& ip)
@@ -32,6 +36,23 @@ HTTP::HTTP(const std::string& ip)
 {}
 
 HTTP::~HTTP() = default;
+
+Result<std::string> HTTP::create_session() {
+  return impl_->get("/fsapi/CREATE_SESSION");
+}
+
+Result<std::string> HTTP::get_notifies(const SessionId& sid) {
+  return impl_->send("/fsapi/GET_NOTIFIES", {{"sid", sid}})
+    .and_then([](httplib::Response&& res) -> Result<std::string> {
+      if (res.status == 404) return fail("session lost: another client opened a session");
+      if (res.status != 200) return fail("bad status ({})", res.status);
+      return std::move(res.body);
+    });
+}
+
+Result<std::string> HTTP::delete_session() {
+  return impl_->get("/fsapi/DELETE_SESSION");
+}
 
 Result<std::string> HTTP::get(ScalarId nodeId) {
   const auto& node = scalar_nodes[nodeId];

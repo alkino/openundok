@@ -9,11 +9,13 @@
 #include "http.hpp"
 #include "node.hpp"
 #include "parser.hpp"
+#include "utils.hpp"
 
 class Transport {
   public:
     explicit Transport(const std::string& ip);
 
+    std::generator<Result<Notification>> notifications();
     template <ScalarId id>
     Result<node_t<id>> get();
 
@@ -94,7 +96,7 @@ Result<Item> Transport::list_get(uint32_t slot) {
     .and_then(Parser::load)
     .and_then([&](Parser&& p) { return p.parse_list(id); })
     .and_then([](List&& l) -> Result<Item> {
-        if (l.size() != 1) return std::unexpected(std::format("expected 1 item, got {}", l.size()));
+        if (l.size() != 1) return fail("expected 1 item, got {}", l.size());
         return std::move(l.front());
       })
     .transform_error([&](const std::string& err) { return std::format("Error with '{}': {}", node.name, err); });

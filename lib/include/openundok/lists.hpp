@@ -20,12 +20,22 @@ struct ListNode {
 };
 
 enum ListId {
+  NETREMOTE_NAV_LIST,
   NETREMOTE_NAV_PRESETS,
   NETREMOTE_SYS_CAPS_EQPRESETS,
   NETREMOTE_SYS_CAPS_VALIDLANG,
   NETREMOTE_SYS_CAPS_VALIDMODES,
   LIST_COUNT,
 };
+
+constexpr std::array<Field, 6> list_fields = {{
+  {"name", NodeType::C8_ARRAY},
+  {"type", NodeType::U8},
+  {"subtype", NodeType::U8},
+  {"graphicuri", NodeType::C8_ARRAY},
+  {"artist", NodeType::C8_ARRAY},
+  {"contextmenu", NodeType::U8},
+}};
 
 constexpr std::array<Field, 3> presets_fields = {{
   {"name", NodeType::C8_ARRAY},
@@ -37,6 +47,10 @@ constexpr std::array<Field, 1> eqpresets_fields = {{
   {"label", NodeType::C8_ARRAY},
 }};
 
+constexpr std::array<Field, 1> validlang_fields = {{
+  {"langlabel", NodeType::C8_ARRAY},
+}};
+
 constexpr std::array<Field, 5> validmodes_fields = {{
   {"id", NodeType::C8_ARRAY},
   {"selectable", NodeType::U8},
@@ -45,12 +59,9 @@ constexpr std::array<Field, 5> validmodes_fields = {{
   {"modetype", NodeType::U8},
 }};
 
-constexpr std::array<Field, 1> validlang_fields = {{
-  {"langlabel", NodeType::C8_ARRAY},
-}};
-
 constexpr auto list_nodes =
   std::to_array<ListNode> ({
+    {"netRemote.nav.list", list_fields},
     {"netRemote.nav.presets", presets_fields},
     {"netRemote.sys.caps.eqPresets", eqpresets_fields},
     {"netRemote.sys.caps.validLang", validlang_fields},
