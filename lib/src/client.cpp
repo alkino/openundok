@@ -19,7 +19,7 @@ namespace {
         while (std::chrono::steady_clock::now() < deadline) {
           auto status = transport.get<NETREMOTE_NAV_STATUS>();
           if (!status) return std::unexpected(std::move(status.error()));
-          if (*status == 4) return session;
+          if (*status != 0) return session;
           std::this_thread::sleep_for(500ms);
         }
         return fail("nav session not ready after 10s (nav.status != 4)");
