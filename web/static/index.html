@@ -17,6 +17,9 @@
   .volume { display: flex; align-items: center; gap: .5rem; }
   #volume { flex: 1; }
   #volume.is-muted { opacity: .4; }
+  .presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: .5rem; }
+  .presets button { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .presets button.current { font-weight: bold; border-color: #333; }
 </style>
 </head>
 <body>
@@ -41,6 +44,9 @@
     <input type="range" id="volume" min="0" step="1">
     <span id="vol-label" class="muted"></span>
   </div>
+  <div class="card" id="presets-card" hidden>
+    <div id="presets" class="presets"></div>
+  </div>
   <p id="error" style="color:#c00"></p>
 
 <script>
@@ -58,6 +64,7 @@ async function refresh() {
     $("power").textContent = (await api("/api/power")) ? "⏻ On" : "⏻ Off";
     $("mode").value = (await api("/api/mode")).slot;
     const np = await api("/api/now_playing");
+    for (const b of $("presets").children) b.classList.toggle("current", b.dataset.name === np.name);
     drawVolume(await api("/api/volume"));
     drawControls(np);
     track = { position: np.position, duration: np.duration,
@@ -125,6 +132,7 @@ $("mode").onchange = async e => {
   try { await api(`/api/mode?slot=${e.target.value}`, { method: "POST" }); }
   catch (err) { $("error").textContent = err.message; }
   refresh();
+  loadPresets();
 };
 
 $("power").onclick = async () => { await api("/api/power", { method: "POST" }); refresh(); };
@@ -181,7 +189,27 @@ $("mute").onclick = async () => {
   catch (e) { $("error").textContent = e.message; }
 };
 
-loadModes().then(refresh).catch(e => $("error").textContent = e.message);
+async function loadPresets() {
+  try {
+    const presets = await api("/api/presets");
+    $("presets").replaceChildren(...presets.map(p => {
+      const b = document.createElement("button");
+      b.textContent = `${p.slot + 1}. ${p.name}`;
+      b.dataset.name = p.name;
+      b.onclick = async () => {
+        try { await api(`/api/preset?slot=${p.slot}`, { method: "POST" }); }
+        catch (e) { $("error").textContent = e.message; }
+        refresh();
+      };
+      return b;
+    }));
+    $("presets-card").hidden = presets.length === 0;
+  } catch {
+    $("presets-card").hidden = true;
+  }
+}
+
+loadModes().then(refresh).then(loadPresets).catch(e => $("error").textContent = e.message);
 setInterval(refresh, 5000);
 </script>
 </body>

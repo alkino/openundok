@@ -20,6 +20,20 @@ void reply(httplib::Response& res, const Result<T>& r) {
   else res.set_content(json::to_json(*r), "application/json");
 }
 
+template <std::unsigned_integral T>
+std::optional<T> param(const httplib::Request& req, httplib::Response& res, std::string_view param, std::string_view error)
+{
+  T v{};
+  const auto s = req.get_param_value(param.data());
+  auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), v);
+  if (s.empty() || ec != std::errc{} || ptr != s.data() + s.size()) {
+    res.status = 400;
+    res.set_content(json::to_json(Error{std::string(error)}), "application/json");
+    return std::nullopt;
+  }
+  return v;
+}
+
 int main(int argc, char** argv) {
   CLI::App app{"Web interface for Frontier Silicon / UNDOK devices"};
   std::string host;
@@ -63,16 +77,10 @@ int main(int argc, char** argv) {
   });
 
   server.Post("/api/mode", [&](const httplib::Request& req, httplib::Response& res) {
-    uint32_t slot{};
-    const auto s = req.get_param_value("slot");
-    auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), slot);
-    if (s.empty() || ec != std::errc{} || ptr != s.data() + s.size()) {
-      res.status = 400;
-      res.set_content(json::to_json(Error{"invalid slot"}), "application/json");
-      return;
-    }
+    auto slot = param<uint32_t>(req, res, "slot", "invalid slot");
+    if (!slot) return;
     std::scoped_lock lock(mutex);
-    reply(res, client.mode(slot).and_then([&] { return client.current_mode(); }));
+    reply(res, client.mode(*slot).and_then([&] { return client.current_mode(); }));
   });
 
   server.Post("/api/control", [&](const httplib::Request& req, httplib::Response& res) {
@@ -87,16 +95,10 @@ int main(int argc, char** argv) {
   });
 
   server.Post("/api/seek", [&](const httplib::Request& req, httplib::Response& res) {
-    uint32_t ms{};
-    const auto s = req.get_param_value("ms");
-    auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), ms);
-    if (s.empty() || ec != std::errc{} || ptr != s.data() + s.size()) {
-      res.status = 400;
-      res.set_content(json::to_json(Error{"invalid ms"}), "application/json");
-      return;
-    }
+    auto ms = param<uint32_t>(req, res, "ms", "invalid ms");
+    if (!ms) return;
     std::scoped_lock lock(mutex);
-    reply(res, client.seek(std::chrono::milliseconds(ms)));
+    reply(res, client.seek(std::chrono::milliseconds(*ms)));
   });
 
   server.Get("/api/volume", [&](const httplib::Request&, httplib::Response& res) {
@@ -105,16 +107,9 @@ int main(int argc, char** argv) {
   });
 
   server.Post("/api/volume", [&](const httplib::Request& req, httplib::Response& res) {
-    uint8_t level{};
-    const auto s = req.get_param_value("level");
-    auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), level);
-    if (s.empty() || ec != std::errc{} || ptr != s.data() + s.size()) {
-      res.status = 400;
-      res.set_content(json::to_json(Error{"invalid level"}), "application/json");
-      return;
-    }
+    auto level = param<uint8_t>(req, res, "level", "invalid level");
     std::scoped_lock lock(mutex);
-    reply(res, client.volume(level).and_then([&] { return client.volume_state(); }));
+    reply(res, client.volume(*level).and_then([&] { return client.volume_state(); }));
   });
 
   server.Post("/api/mute", [&](const httplib::Request&, httplib::Response& res) {
@@ -122,6 +117,18 @@ int main(int argc, char** argv) {
     reply(res, client.muted()
       .and_then([&](bool m) { return client.mute(!m); })
       .and_then([&] { return client.volume_state(); }));
+  });
+
+  server.Get("/api/presets", [&](const httplib::Request&, httplib::Response& res) {
+    std::scoped_lock lock(mutex);
+    reply(res, client.presets());
+  });
+
+  server.Post("/api/preset", [&](const httplib::Request& req, httplib::Response& res) {
+    auto slot = param<uint32_t>(req, res, "slot", "invalid slot");
+    if (!slot) return;
+    std::scoped_lock lock(mutex);
+    reply(res, client.play_preset(*slot));
   });
 
   if (!server.set_mount_point("/", static_dir)) {

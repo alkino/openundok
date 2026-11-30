@@ -22,7 +22,7 @@ namespace {
           if (*status != 0) return session;
           std::this_thread::sleep_for(500ms);
         }
-        return fail("nav session not ready after 10s (nav.status != 4)");
+        return fail("nav session not ready after 10s (nav.status == 0)");
       }
 
       NavSession(NavSession&& other) noexcept
