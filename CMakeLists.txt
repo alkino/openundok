@@ -28,3 +28,8 @@ target_link_libraries(openundok
 
 add_executable(opencli cli/main.cpp)
 target_link_libraries(opencli PRIVATE openundok CLI11::CLI11)
+
+add_executable(openweb web/main.cpp)
+target_link_libraries(openweb PRIVATE openundok CLI11::CLI11)
+target_compile_features(openweb PRIVATE cxx_std_26)
+target_compile_options(openweb PRIVATE -freflection)

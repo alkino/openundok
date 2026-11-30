@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>openundok</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 30rem; margin: 2rem auto; padding: 0 1rem; }
+  .card { border: 1px solid #ccc; border-radius: .5rem; padding: 1rem; margin-bottom: 1rem; }
+  #name { font-size: 1.4rem; font-weight: bold; }
+  .muted { color: #666; }
+  button { font-size: 1rem; padding: .4rem 1rem; }
+  button:disabled { opacity: .35; cursor: not-allowed; }
+  #cover {width: 150px; height: 150px; object-fit: cover; border-radius: .5rem; display: block; margin-bottom: .5rem; }
+  #cover[hidden] { display: none; }
+  #seek { width: 100%; }
+</style>
+</head>
+<body>
+  <div class="card"><button id="power">⏻ …</button> <select id="mode"></select></div>
+  <div class="card">
+    <img id="cover" alt="" hidden>
+    <div id="name">—</div>
+    <div id="artist" class="muted"></div>
+    <div id="text" class="muted"></div>
+    <div id="progress" hidden>
+      <input type="range" id="seek" min="0" step="1000">
+      <span id="time" class="muted"></span>
+    </div>
+  </div>
+  <div class="card">
+    <button data-action="previous">⏮</button>
+    <button id="main" data-action="play">▶</button>
+    <button data-action="next">⏭</button>
+  </div>
+  <p id="error" style="color:#c00"></p>
+
+<script>
+const $ = id => document.getElementById(id);
+
+async function api(path, options) {
+  const r = await fetch(path, options);
+  const body = r.status === 204 ? null: await r.json();
+  if (!r.ok) throw new Error(body.error);
+  return body;
+}
+
+async function refresh() {
+  try {
+    $("power").textContent = (await api("/api/power")) ? "⏻ On" : "⏻ Off";
+    $("mode").value = (await api("/api/mode")).slot;
+    const np = await api("/api/now_playing");
+    drawControls(np);
+    track = { position: np.position, duration: np.duration,
+            playing: np.status === "playing", at: performance.now() };
+    $("seek").disabled = !np.caps.seek;
+    drawProgress();
+    $("name").textContent = np.name || $("mode").selectedOptions[0]?.text || "—";
+    $("artist").textContent = np.artist;
+    $("text").textContent = np.text;
+    $("error").textContent = "";
+    if ($("cover").src !== np.graphic_uri) $("cover").src = np.graphic_uri;
+    $("cover").hidden = !np.graphic_uri;
+  } catch (e) {
+    $("error").textContent = e.message;
+  }
+}
+
+function drawControls({ status, caps }) {
+  const main = $("main")
+  const set = (action, icon, enabled) => {
+    main.dataset.action = action;
+    main.textContent = icon;
+    main.disabled = !enabled;
+  };
+
+  const active = status === "playing" || status === "loading";
+  if (active && caps.pause)     set("pause", "⏸", true);
+  else if (active && caps.stop) set("stop",  "⏹", true);
+  else if (active)              set("pause", "⏸", false); // No stop or no pause, disable it
+  else                          set("play",  "▶", caps.raw !== 0);
+
+  document.querySelector('[data-action="previous"]').disabled = !caps.previous;
+  document.querySelector('[data-action="next"]').disabled = !caps.next;
+}
+
+function drawProgress() {
+  const { position, duration, playing, at } = track;
+  $("progress").hidden = duration === 0;
+  if (duration === 0 || dragging) return;
+  const now = Math.min(position + (playing ? performance.now() - at : 0), duration);
+  $("seek").max = duration;
+  $("seek").value = now;
+  $("time").textContent = `${fmt(now)} / ${fmt(duration)}`;
+}
+setInterval(drawProgress, 500);
+
+$("seek").oninput = () => {
+  dragging = true;
+  $("time").textContent = `${fmt(+$("seek").value)} / ${fmt(track.duration)}`;
+};
+$("seek").onchange = async () => {
+  try { await api(`/api/seek?ms=${$("seek").value}`, { method: "POST" }); }
+  catch (e) { $("error").textContent = e.message; }
+  dragging = false;
+  refresh();
+};
+
+async function loadModes() {
+  const modes = await api("/api/modes");
+  $("mode").replaceChildren(
+     ...modes.filter(m => m.selectable).map(m => new Option(m.label, m.slot)));
+}
+
+$("mode").onchange = async e => {
+  try { await api(`/api/mode?slot=${e.target.value}`, { method: "POST" }); }
+  catch (err) { $("error").textContent = err.message; }
+  refresh();
+};
+
+$("power").onclick = async () => { await api("/api/power", { method: "POST" }); refresh(); };
+
+for (const b of document.querySelectorAll("[data-action]")) {
+  b.onclick = async() => {
+    try { await api(`/api/control?action=${b.dataset.action}`, { method: "POST" }); }
+    catch (e) { $("error").textContent = e.message; }
+    refresh();
+  };
+}
+
+const fmt = ms => {
+  const s = Math.floor(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+
+let track = { position: 0, duration: 0, playing: false, at: 0 };
+let dragging = false;
+
+loadModes().then(refresh).catch(e => $("error").textContent = e.message);
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>
