@@ -8,15 +8,31 @@
 #include "transport.hpp"
 #include "node.hpp"
 
+enum class PlayControl: uint8_t { stop = 0, play = 1, pause = 2, next = 3, previous = 4 };
+enum class PlayStatus: uint8_t { idle = 0, loading = 1, playing = 2, paused = 3, stopped = 6 };
+
+struct PlayCaps {
+  uint32_t raw;
+  bool pause;
+  bool stop;
+  bool next;
+  bool previous;
+  bool shuffle;
+  bool repeat;
+  bool seek;
+  bool add_preset;
+};
+
 struct EqPreset { uint32_t slot; std::string label; };
 struct Preset { uint32_t slot; std::string name, type, url; };
 struct Mode { uint32_t slot; std::string id, label; uint8_t modetype; bool streamable, selectable; };
 struct Lang { uint32_t slot; std::string label; };
 struct NowPlaying {
-  std::string name, artist, album, text;
+  std::string name, artist, album, text, graphic_uri;
   std::chrono::milliseconds duration, position;
+  PlayStatus status;
+  PlayCaps caps;
 };
-
 class Client {
   public:
     explicit Client(const std::string& ip)
@@ -51,6 +67,10 @@ class Client {
     Result<Lang> current_lang();
 
     Result<NowPlaying> now_playing();
+
+    Result<void> control(PlayControl c);
+
+    Result<void> seek(std::chrono::milliseconds position);
 
     std::generator<Result<Notification>> notifications();
 

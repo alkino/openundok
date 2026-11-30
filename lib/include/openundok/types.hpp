@@ -28,4 +28,6 @@ struct fixed_string {
 
 struct Notification { std::string node, value; };
 
+struct Error { std::string error; };
+
 // vim: set ts=2 sw=2 sts=2 et:

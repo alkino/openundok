@@ -104,6 +104,15 @@ namespace {
     }
   };
   static_assert(Choice<EqPreset>);
+
+  PlayCaps decode_caps(uint32_t c) {
+    auto bit = [c](int n) { return ((c >> n) & 1) != 0; };
+    return {
+      .raw = c,
+      .pause = bit(0), .stop = bit(1), .next = bit(2), .previous = bit(3),
+      .shuffle = bit(6), .repeat = bit(7), .seek = bit(8), .add_preset = bit(11),
+    };
+  }
 }
 
 template <typename T>
@@ -233,19 +242,32 @@ Result<Lang> Client::current_lang() {
   return current<Lang>();
 }
 
+Result<void> Client::control(PlayControl c) {
+  return transport.set<NETREMOTE_PLAY_CONTROL>(std::to_underlying(c));
+}
+
+Result<void> Client::seek(std::chrono::milliseconds position) {
+  return transport.set<NETREMOTE_PLAY_POSITION>(static_cast<uint32_t>(position.count()));
+}
+
 Result<NowPlaying> Client::now_playing() {
   return transport.get_multiple<NETREMOTE_PLAY_INFO_ALBUM, NETREMOTE_PLAY_INFO_ARTIST,
           NETREMOTE_PLAY_INFO_DURATION, NETREMOTE_PLAY_INFO_NAME,
-          NETREMOTE_PLAY_INFO_TEXT, NETREMOTE_PLAY_POSITION>()
+          NETREMOTE_PLAY_INFO_GRAPHICURI,
+          NETREMOTE_PLAY_INFO_TEXT, NETREMOTE_PLAY_POSITION,
+          NETREMOTE_PLAY_STATUS, NETREMOTE_PLAY_CAPS> ()
     .transform([](auto&& t) {
-      auto& [album, artist, duration, name, text, position] = t;
+      auto& [album, artist, duration, name, graphic_uri, text, position, status, caps] = t;
       return NowPlaying{
         .name = name.value_or(""),
         .artist = artist.value_or(""),
         .album = album.value_or(""),
         .text = text.value_or(""),
+        .graphic_uri = graphic_uri.value_or(""),
         .duration = std::chrono::milliseconds(duration.value_or(0)),
         .position = std::chrono::milliseconds(position.value_or(0)),
+        .status = PlayStatus{status.value_or(0)},
+        .caps = decode_caps(caps.value_or(0)),
       };
     });
 }
