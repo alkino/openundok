@@ -1,6 +1,7 @@
 #include <format>
 #include <mutex>
 #include <print>
+#include <thread>
 
 #include <httplib.h>
 #include <CLI/CLI.hpp>
@@ -34,6 +35,36 @@ std::optional<T> param(const httplib::Request& req, httplib::Response& res, std:
   return v;
 }
 
+class Hub {
+  public:
+    void publish(std::string event) {
+      {
+        std::scoped_lock lock(mutex_);
+        last_ = std::move(event);
+        ++seq_;
+      }
+      cv_.notify_all();
+    }
+
+    uint64_t seq() {
+      std::scoped_lock lock(mutex_);
+      return seq_;
+    }
+
+    std::optional<std::string> wait(uint64_t& seen, std::chrono::seconds timeout) {
+      std::unique_lock lock(mutex_);
+      if (!cv_.wait_for(lock, timeout, [&] { return seq_ != seen; })) return std::nullopt;
+      seen = seq_;
+      return last_;
+    }
+
+  private:
+    std::mutex mutex_;
+    std::condition_variable cv_;
+    uint64_t seq_ = 0;
+    std::string last_;
+};
+
 int main(int argc, char** argv) {
   CLI::App app{"Web interface for Frontier Silicon / UNDOK devices"};
   std::string host;
@@ -46,6 +77,7 @@ int main(int argc, char** argv) {
 
   Client client(host);
   httplib::Server server;
+  Hub hub;
 
   std::mutex mutex;
 
@@ -131,10 +163,46 @@ int main(int argc, char** argv) {
     reply(res, client.play_preset(*slot));
   });
 
+  server.Get("/api/events", [&](const httplib::Request& req, httplib::Response& res) {
+    using namespace std::chrono_literals;
+    res.set_header("Cache-Control", "no-cache");
+    res.set_chunked_content_provider("text/event-stream",
+      [&hub, seen = hub.seq()](size_t, httplib::DataSink& sink) mutable {
+        auto event = hub.wait(seen, 15s);
+        auto msg = event ? std::format("data: {}\n\n", *event): std::string(": ping\n\n");
+        return sink.write(msg.data(), msg.size());
+    });
+  });
+
   if (!server.set_mount_point("/", static_dir)) {
     std::println(stderr, "error: directory '{}' not found", static_dir);
     return 1;
   }
+
+  Client watcher(host);
+
+  std::jthread watch_thread([&] {
+    using namespace std::chrono_literals;
+    for (;;) {
+      for (auto&& r: watcher.notifications()) {
+        if (!r) { std::println(stderr, "watch: {}", r.error()); break; }
+        hub.publish(json::to_json(*r));
+      }
+      std::this_thread::sleep_for(30s);
+      }
+  });
+
+  std::jthread poll_thread([&] {
+    using namespace std::chrono_literals;
+    std::optional<Volume> last;
+    for (;;) {
+      std::this_thread::sleep_for(2s);
+      auto v = [&] { std::scoped_lock lock(mutex); return client.volume_state(); }();
+      if (!v) continue;
+      if (last && *last != *v) hub.publish(R"({"node":"openweb.volume"})");
+      last = *v;
+    }
+  });
 
   std::println("Listening on http://0.0.0.0:{}", port);
   server.listen("0.0.0.0", port);

@@ -33,7 +33,10 @@ struct NowPlaying {
   PlayStatus status;
   PlayCaps caps;
 };
-struct Volume { uint8_t level, max; bool muted; };
+struct Volume {
+  uint8_t level, max; bool muted;
+  bool operator==(const Volume&) const = default;
+};
 
 class Client {
   public:

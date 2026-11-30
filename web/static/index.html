@@ -59,10 +59,15 @@ async function api(path, options) {
   return body;
 }
 
+let currentMode;
+
 async function refresh() {
   try {
     $("power").textContent = (await api("/api/power")) ? "⏻ On" : "⏻ Off";
-    $("mode").value = (await api("/api/mode")).slot;
+    const mode = (await api("/api/mode")).slot;
+    $("mode").value = mode;
+    if (currentMode !== undefined && mode !== currentMode) loadPresets();
+    currentMode = mode;
     const np = await api("/api/now_playing");
     for (const b of $("presets").children) b.classList.toggle("current", b.dataset.name === np.name);
     drawVolume(await api("/api/volume"));
@@ -132,7 +137,6 @@ $("mode").onchange = async e => {
   try { await api(`/api/mode?slot=${e.target.value}`, { method: "POST" }); }
   catch (err) { $("error").textContent = err.message; }
   refresh();
-  loadPresets();
 };
 
 $("power").onclick = async () => { await api("/api/power", { method: "POST" }); refresh(); };
@@ -210,7 +214,19 @@ async function loadPresets() {
 }
 
 loadModes().then(refresh).then(loadPresets).catch(e => $("error").textContent = e.message);
-setInterval(refresh, 5000);
+setInterval(refresh, 30000);
+
+let refreshTimer;
+function scheduleRefresh() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(refresh, 100);
+}
+
+const events = new EventSource("/api/events");
+events.onmessage = e => {
+  const n = JSON.parse(e.data);
+  scheduleRefresh();
+};
 </script>
 </body>
 </html>
