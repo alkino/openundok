@@ -33,6 +33,8 @@ struct NowPlaying {
   PlayStatus status;
   PlayCaps caps;
 };
+struct Volume { uint8_t level, max; bool muted; };
+
 class Client {
   public:
     explicit Client(const std::string& ip)
@@ -47,6 +49,7 @@ class Client {
     Result<uint8_t> volume_max();
     Result<bool> muted();
     Result<void> mute(bool value);
+    Result<Volume> volume_state();
 
     Result<std::vector<Preset>> presets();
     Result<void> play_preset(uint32_t value);

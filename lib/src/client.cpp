@@ -172,6 +172,22 @@ Result<void> Client::mute(bool value) {
   return transport.set<NETREMOTE_SYS_AUDIO_MUTE>(value);
 }
 
+Result<Volume> Client::volume_state() {
+  return transport.get_multiple<NETREMOTE_SYS_AUDIO_MUTE, NETREMOTE_SYS_AUDIO_VOLUME,
+         NETREMOTE_SYS_CAPS_VOLUMESTEPS>()
+    .and_then([](auto&& t) -> Result<Volume> {
+      auto& [mute, volume, steps] = t;
+      if (!mute) return std::unexpected(std::move(mute.error()));
+      if (!volume) return std::unexpected(std::move(volume.error()));
+      if (!steps) return std::unexpected(std::move(steps.error()));
+      return Volume{
+        .level = *volume,
+        .max = static_cast<uint8_t>(*steps == 0 ? 0 : *steps - 1),
+        .muted = *mute != 0,
+      };
+    });
+}
+
 Result<std::vector<Preset>> Client::presets() {
   auto nav = NavSession::open(transport);
   if (!nav) return std::unexpected(std::move(nav.error()));

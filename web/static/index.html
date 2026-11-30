@@ -14,6 +14,9 @@
   #cover {width: 150px; height: 150px; object-fit: cover; border-radius: .5rem; display: block; margin-bottom: .5rem; }
   #cover[hidden] { display: none; }
   #seek { width: 100%; }
+  .volume { display: flex; align-items: center; gap: .5rem; }
+  #volume { flex: 1; }
+  #volume.is-muted { opacity: .4; }
 </style>
 </head>
 <body>
@@ -33,6 +36,11 @@
     <button id="main" data-action="play">▶</button>
     <button data-action="next">⏭</button>
   </div>
+  <div class="card volume">
+    <button id="mute">🔊</button>
+    <input type="range" id="volume" min="0" step="1">
+    <span id="vol-label" class="muted"></span>
+  </div>
   <p id="error" style="color:#c00"></p>
 
 <script>
@@ -50,6 +58,7 @@ async function refresh() {
     $("power").textContent = (await api("/api/power")) ? "⏻ On" : "⏻ Off";
     $("mode").value = (await api("/api/mode")).slot;
     const np = await api("/api/now_playing");
+    drawVolume(await api("/api/volume"));
     drawControls(np);
     track = { position: np.position, duration: np.duration,
             playing: np.status === "playing", at: performance.now() };
@@ -135,6 +144,42 @@ const fmt = ms => {
 
 let track = { position: 0, duration: 0, playing: false, at: 0 };
 let dragging = false;
+
+let volDragging = false;
+let volTimer;
+
+function drawVolume(v) {
+  $("mute").textContent = v.muted ? "🔇" : "🔊";
+  $("volume").classList.toggle("is-muted", v.muted);
+  if (volDragging) return;
+  $("volume").max = v.max;
+  $("volume").value = v.level;
+  $("vol-label").textContent = `${v.level}/${v.max}`;
+}
+
+async function sendVolume() {
+  try {
+    const v = await api(`/api/volume?level=${$("volume").value}`, { method: "POST" });
+    if (v) drawVolume(v);
+  } catch (e) { $("error").textContent = e.message; }
+}
+
+$("volume").oninput = () => {
+  volDragging = true;
+  $("vol-label").textContent = `${$("volume").value}/${$("volume").max}`;
+  clearTimeout(volTimer);
+  volTimer = setTimeout(sendVolume, 150);
+};
+$("volume").onchange = async () => {
+  clearTimeout(volTimer);
+  await sendVolume();
+  volDragging = false;
+};
+
+$("mute").onclick = async () => {
+  try { drawVolume(await api("/api/mute", { method: "POST" })); }
+  catch (e) { $("error").textContent = e.message; }
+};
 
 loadModes().then(refresh).catch(e => $("error").textContent = e.message);
 setInterval(refresh, 5000);

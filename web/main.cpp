@@ -99,6 +99,31 @@ int main(int argc, char** argv) {
     reply(res, client.seek(std::chrono::milliseconds(ms)));
   });
 
+  server.Get("/api/volume", [&](const httplib::Request&, httplib::Response& res) {
+    std::scoped_lock lock(mutex);
+    reply(res, client.volume_state());
+  });
+
+  server.Post("/api/volume", [&](const httplib::Request& req, httplib::Response& res) {
+    uint8_t level{};
+    const auto s = req.get_param_value("level");
+    auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), level);
+    if (s.empty() || ec != std::errc{} || ptr != s.data() + s.size()) {
+      res.status = 400;
+      res.set_content(json::to_json(Error{"invalid level"}), "application/json");
+      return;
+    }
+    std::scoped_lock lock(mutex);
+    reply(res, client.volume(level).and_then([&] { return client.volume_state(); }));
+  });
+
+  server.Post("/api/mute", [&](const httplib::Request&, httplib::Response& res) {
+    std::scoped_lock lock(mutex);
+    reply(res, client.muted()
+      .and_then([&](bool m) { return client.mute(!m); })
+      .and_then([&] { return client.volume_state(); }));
+  });
+
   if (!server.set_mount_point("/", static_dir)) {
     std::println(stderr, "error: directory '{}' not found", static_dir);
     return 1;
